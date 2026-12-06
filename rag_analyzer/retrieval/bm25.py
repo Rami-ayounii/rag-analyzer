@@ -26,9 +26,12 @@ from ..text import bm25_tokens
 
 
 class BM25:
-    def __init__(self, chunks: list[Chunk], k1: float = 1.5, b: float = 0.75):
+    def __init__(self, chunks: list[Chunk], k1: float = 1.5, b: float = 0.75,
+                 docs: list[list[str]] | None = None):
+        """docs: pre-tokenised chunk terms (see preprocess.py); default is bm25_tokens(chunk.text)."""
         self.k1, self.b = k1, b
-        docs = [bm25_tokens(c.text) for c in chunks]
+        if docs is None:
+            docs = [bm25_tokens(c.text) for c in chunks]
         self.tf = [Counter(d) for d in docs]
         self.len = np.array([len(d) for d in docs], dtype=np.float32)
         self.avg = float(self.len.mean())
@@ -41,9 +44,10 @@ class BM25:
             for t in d:
                 self.postings.setdefault(t, []).append(i)
 
-    def search(self, query: str, k: int) -> list[tuple[int, float]]:
+    def search(self, query: str, k: int, terms: list[str] | None = None) -> list[tuple[int, float]]:
+        """terms: the query already preprocessed like the docs; default is bm25_tokens(query)."""
         scores = np.zeros(len(self.tf), dtype=np.float32)
-        for t in set(bm25_tokens(query)):
+        for t in set(bm25_tokens(query) if terms is None else terms):
             if t not in self.idf:
                 continue
             idf = self.idf[t]

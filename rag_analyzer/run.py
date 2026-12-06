@@ -1,6 +1,7 @@
 """Experiment runner.
 
     python -m rag_analyzer.run retrieval              # every chunker x retriever, no LLM needed
+    python -m rag_analyzer.run preprocessing          # TF-IDF / BM25 x preprocessing variants (NLP Ch. II)
     python -m rag_analyzer.run generation             # selected end-to-end configs (needs API key)
     python -m rag_analyzer.run generation --only q01,q05
 
@@ -13,7 +14,8 @@ import time
 
 from .corpus import STORE, load_questions
 from .evaluate import score_retrieval, summarize
-from .retrieval import Retriever
+from .preprocess import VARIANTS
+from .retrieval import Retriever, chunk_terms
 
 RESULTS = STORE / "results"
 
@@ -29,9 +31,9 @@ def _result_row(r):
             "text": c.text[:600], "llm_text_tokens": len(c.llm_text) // 4}
 
 
-def run_retrieval(chunkers=CHUNKERS, retrievers=RETRIEVERS) -> dict:
+def run_retrieval(chunkers=CHUNKERS, retrievers=RETRIEVERS, out_name: str = "retrieval.json") -> dict:
     qs = load_questions()
-    path = RESULTS / "retrieval.json"
+    path = RESULTS / out_name
     out = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}  # merge with earlier runs
     for ch in chunkers:
         for mode in retrievers:
@@ -47,13 +49,28 @@ def run_retrieval(chunkers=CHUNKERS, retrievers=RETRIEVERS) -> dict:
                 per_q.append(m)
             s = summarize(per_q)
             s.update(n_chunks=len(ret.chunks), seconds=round(time.time() - t, 1))
-            out[ret.name] = {"chunker": ch, "retriever": mode, "summary": s, "questions": per_q}
+            if ret.variant:  # vocabulary statistics: what each preprocessing step does to the index
+                terms = chunk_terms(ch, ret.variant)
+                s.update(vocab_size=len({w for d in terms for w in d}),
+                         avg_terms_per_chunk=round(sum(map(len, terms)) / len(terms), 1))
+            out[ret.name] = {"chunker": ch, "retriever": mode, "variant": ret.variant,
+                             "summary": s, "questions": per_q}
             print(f"{ret.name:32s} hit@5={s['hit@5']:.2f} mrr={s['mrr']:.2f} "
                   f"budget={s['budget_hit']:.2f} cov={s.get('synthesis_coverage', 0):.2f}  ({s['seconds']}s)",
                   flush=True)
             RESULTS.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
+
+
+# Preprocessing ablation (NLP course Ch. II): each lexical retriever x each variant,
+# on the baseline chunker and the two best chunkers from the retrieval grid.
+PREPROC_CHUNKERS = ["fixed_512", "recursive_512", "structure"]
+PREPROC_RETRIEVERS = [f"{kind}@{v}" for kind in ("tfidf", "bm25") for v in VARIANTS]
+
+
+def run_preprocessing(chunkers=PREPROC_CHUNKERS, retrievers=PREPROC_RETRIEVERS) -> dict:
+    return run_retrieval(chunkers, retrievers, out_name="preprocessing.json")
 
 
 # End-to-end configurations: change one thing at a time from the baseline.
@@ -107,7 +124,7 @@ def run_generation(only: list[str] | None = None, configs: list[str] | None = No
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["retrieval", "generation"])
+    ap.add_argument("what", choices=["retrieval", "preprocessing", "generation"])
     ap.add_argument("--only", help="comma-separated question ids")
     ap.add_argument("--configs", help="comma-separated generation config names")
     ap.add_argument("--chunkers")
@@ -116,6 +133,9 @@ if __name__ == "__main__":
     if a.what == "retrieval":
         run_retrieval(a.chunkers.split(",") if a.chunkers else CHUNKERS,
                       a.retrievers.split(",") if a.retrievers else RETRIEVERS)
+    elif a.what == "preprocessing":
+        run_preprocessing(a.chunkers.split(",") if a.chunkers else PREPROC_CHUNKERS,
+                          a.retrievers.split(",") if a.retrievers else PREPROC_RETRIEVERS)
     else:
         from .llm import DailyLimit
         try:

@@ -217,12 +217,13 @@ La démonstration montre le système sur des questions du jeu de test :
 
 **Bilan.** Le meilleur pipeline enchaîne :
 
-1. le chunking récursif ;
+1. un chunking qui respecte la structure du texte ;
 2. BM25 + bge-m3 fusionnés par RRF ;
 3. un cross-encoder de reranking ;
 4. une réécriture de la question.
 
-Il atteint un MRR de 0,91 en recherche et 20 réponses correctes sur 23, sans hallucination sur les questions sans réponse.
+Avec le chunking récursif, il atteint un MRR de 0,91 en recherche.
+Avec le chunking par titres, il obtient 20 réponses correctes sur 23, sans hallucination sur les questions sans réponse.
 Les expériences confirment le cours : la qualité de la réponse est limitée par la qualité de la recherche, et la recherche lexicale et la recherche dense sont complémentaires.
 
 **Limites.**

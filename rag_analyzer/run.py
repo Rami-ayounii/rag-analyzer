@@ -2,6 +2,7 @@
 
     python -m rag_analyzer.run retrieval              # every chunker x retriever, no LLM needed
     python -m rag_analyzer.run preprocessing          # TF-IDF / BM25 x preprocessing variants (NLP Ch. II)
+    python -m rag_analyzer.run nlg                    # BLEU / ROUGE / BERTScore vs LLM judge (NLP Ch. VI)
     python -m rag_analyzer.run generation             # selected end-to-end configs (needs API key)
     python -m rag_analyzer.run generation --only q01,q05
 
@@ -122,9 +123,27 @@ def run_generation(only: list[str] | None = None, configs: list[str] | None = No
     return out
 
 
+def run_nlg() -> dict:
+    """BLEU / ROUGE / BERTScore on the saved answers (no LLM call), compared with the judge."""
+    from .nlg import METRICS, score_generation
+
+    gen = json.loads((RESULTS / "generation.json").read_text(encoding="utf-8"))
+    out = score_generation(gen, {q["id"]: q for q in load_questions()})
+    (RESULTS / "nlg.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{len(out['rows'])} answers scored. BERTScore baseline (unrelated pairs): "
+          + ", ".join(f"{k}={v:.3f}" for k, v in out["bertscore_baseline"].items()))
+    print(f"\n{'metric':11s} {'mean':>6s} {'spearman':>9s} {'AUC':>6s}   (vs LLM judge)")
+    for m, a in out["agreement"].items():
+        print(f"{m:11s} {a['mean']:6.3f} {a['spearman']:9.3f} {a['auc_correct']:6.3f}")
+    print(f"\n{'config':14s} {'n':>3s} {'judge':>6s} " + " ".join(f"{m:>8s}" for m in METRICS))
+    for c, s in out["per_config"].items():
+        print(f"{c:14s} {s['n']:3d} {s['judge']:6.3f} " + " ".join(f"{s[m]:8.3f}" for m in METRICS))
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["retrieval", "preprocessing", "generation"])
+    ap.add_argument("what", choices=["retrieval", "preprocessing", "generation", "nlg"])
     ap.add_argument("--only", help="comma-separated question ids")
     ap.add_argument("--configs", help="comma-separated generation config names")
     ap.add_argument("--chunkers")
@@ -133,6 +152,8 @@ if __name__ == "__main__":
     if a.what == "retrieval":
         run_retrieval(a.chunkers.split(",") if a.chunkers else CHUNKERS,
                       a.retrievers.split(",") if a.retrievers else RETRIEVERS)
+    elif a.what == "nlg":
+        run_nlg()
     elif a.what == "preprocessing":
         run_preprocessing(a.chunkers.split(",") if a.chunkers else PREPROC_CHUNKERS,
                           a.retrievers.split(",") if a.retrievers else PREPROC_RETRIEVERS)

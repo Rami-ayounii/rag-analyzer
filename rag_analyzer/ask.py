@@ -11,7 +11,16 @@ trail), and the cited answer.
 
 import argparse
 import os
+import re
 import sys
+
+# PDF text and LLM output are untrusted: drop terminal control characters (ANSI escape
+# sequences start with \x1b) so a document cannot rewrite what the terminal shows.
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def safe(text: str) -> str:
+    return _CONTROL.sub("", text)
 
 from .corpus import docs_by_id
 from .pipelines import PIPELINES
@@ -39,11 +48,11 @@ def main() -> None:
 
     print("\n--- passages sent to the LLM ---")
     for i, r in enumerate(tr["context_results"], 1):
-        text = " ".join(r.chunk.text.split())[:220]
-        print(f"[{i}] {docs[r.chunk.doc_id].source}, p. {r.chunk.page}   ({r.why})\n    {text}...")
+        text = safe(" ".join(r.chunk.text.split()))[:220]
+        print(f"[{i}] {safe(docs[r.chunk.doc_id].source)}, p. {r.chunk.page}   ({r.why})\n    {text}...")
 
     print(f"\n--- answer ({tr['llm_calls']} LLM calls, {tr['tokens_in']} tokens in, {tr['latency']} s) ---")
-    print(tr["answer"])
+    print(safe(tr["answer"]))
     sys.stdout.flush()
     os._exit(0)  # skip interpreter teardown, which can hang on Windows with CUDA threads (as in run.py)
 

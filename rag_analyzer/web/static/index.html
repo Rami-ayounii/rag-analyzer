@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Analyzer · démonstration</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>RAG Analyzer</h1>
+  <p class="status" id="status" role="status">Vérification du serveur…</p>
+</header>
+
+<main>
+  <section class="ask" aria-label="Question">
+    <label class="ask-label" for="question">Votre question, en français ou en anglais</label>
+    <textarea id="question" rows="2" placeholder="Ex. : À quelle profondeur la nappe devrait-elle se situer pour les palmiers dattiers ?"></textarea>
+
+    <div class="controls">
+      <label class="field">
+        <span>Question du jeu de test</span>
+        <select id="preset"><option value="">Question libre</option></select>
+      </label>
+      <label class="field">
+        <span>Pipeline</span>
+        <select id="pipeline"></select>
+      </label>
+      <label class="field">
+        <span>Découpage</span>
+        <select id="chunker"></select>
+      </label>
+      <label class="field">
+        <span>Recherche</span>
+        <select id="retriever"></select>
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-compare" class="secondary">Comparer la recherche</button>
+        <button type="button" id="btn-ask" class="primary">Répondre</button>
+      </div>
+    </div>
+    <p class="reference" id="reference" hidden></p>
+  </section>
+
+  <section id="results" class="results" aria-live="polite">
+    <div class="empty">
+      <p>Choisissez une question du jeu de test ou tapez la vôtre.</p>
+      <p><strong>Comparer la recherche</strong> montre où BM25, la recherche dense et l'hybride + rerank
+        classent les passages, sans appeler le LLM. <strong>Répondre</strong> lance tout le pipeline et
+        affiche la réponse avec ses sources.</p>
+    </div>
+  </section>
+</main>
+
+<template id="tpl-passage">
+  <article class="passage">
+    <header>
+      <span class="num"></span>
+      <span class="src"></span>
+      <span class="badge" hidden>Preuve</span>
+    </header>
+    <p class="trail"></p>
+    <p class="text"></p>
+    <button type="button" class="more" hidden>Afficher tout le passage</button>
+  </article>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

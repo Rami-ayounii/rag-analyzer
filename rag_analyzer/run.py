@@ -3,6 +3,7 @@
     python -m rag_analyzer.run retrieval              # every chunker x retriever, no LLM needed
     python -m rag_analyzer.run preprocessing          # TF-IDF / BM25 x preprocessing variants (NLP Ch. II)
     python -m rag_analyzer.run nlg                    # BLEU / ROUGE / BERTScore vs LLM judge (NLP Ch. VI)
+    python -m rag_analyzer.run embeddings             # Word2Vec vs raw BERT vs bge-m3 (NLP Ch. II / VI)
     python -m rag_analyzer.run generation             # selected end-to-end configs (needs API key)
     python -m rag_analyzer.run generation --only q01,q05
 
@@ -13,7 +14,10 @@ import argparse
 import json
 import time
 
-from .corpus import STORE, load_questions
+from functools import lru_cache
+
+from .corpus import STORE, docs_by_id, load_questions
+from .encoders import anisotropy
 from .evaluate import score_retrieval, summarize
 from .preprocess import VARIANTS
 from .retrieval import Retriever, chunk_terms
@@ -50,6 +54,13 @@ def run_retrieval(chunkers=CHUNKERS, retrievers=RETRIEVERS, out_name: str = "ret
                 per_q.append(m)
             s = summarize(per_q)
             s.update(n_chunks=len(ret.chunks), seconds=round(time.time() - t, 1))
+            if ret._dense is not None:  # how spread out the chunk vectors are (static vs contextual)
+                s["anisotropy"] = round(anisotropy(ret._dense.vectors), 4)
+            cross = [m for m in per_q if m["id"] in crosslingual_ids() and "mrr" in m]
+            if cross:  # question language != source document language
+                s["crosslingual_n"] = len(cross)
+                s["crosslingual_hit@5"] = sum(m["hit@5"] for m in cross) / len(cross)
+                s["crosslingual_mrr"] = sum(m["mrr"] for m in cross) / len(cross)
             if ret.variant:  # vocabulary statistics: what each preprocessing step does to the index
                 terms = chunk_terms(ch, ret.variant)
                 s.update(vocab_size=len({w for d in terms for w in d}),
@@ -72,6 +83,29 @@ PREPROC_RETRIEVERS = [f"{kind}@{v}" for kind in ("tfidf", "bm25") for v in VARIA
 
 def run_preprocessing(chunkers=PREPROC_CHUNKERS, retrievers=PREPROC_RETRIEVERS) -> dict:
     return run_retrieval(chunkers, retrievers, out_name="preprocessing.json")
+
+
+# Static vs contextual embeddings (NLP course Ch. II and VI): every encoder on two chunkers.
+# fixed_256 keeps every chunk under BERT's 512-token limit; recursive_512 is the best chunker.
+EMB_CHUNKERS = ["fixed_256", "recursive_512"]
+EMB_RETRIEVERS = ["bm25", "dense:w2v-mean", "dense:w2v-idf", "dense:mbert-cls", "dense:mbert-mean", "dense"]
+
+
+def run_embeddings(chunkers=EMB_CHUNKERS, retrievers=EMB_RETRIEVERS) -> dict:
+    return run_retrieval(chunkers, retrievers, out_name="embeddings.json")
+
+
+@lru_cache(maxsize=1)
+def crosslingual_ids() -> frozenset:
+    """Questions asked in a different language from their source document(s)."""
+    lang_of = {d.source: d.language for d in docs_by_id().values()}
+    out = set()
+    for q in load_questions():
+        src = q.get("source_doc") or []
+        src = [src] if isinstance(src, str) else src
+        if src and all(lang_of.get(s) not in (None, q.get("language")) for s in src):
+            out.add(q["id"])
+    return frozenset(out)
 
 
 # End-to-end configurations: change one thing at a time from the baseline.
@@ -143,7 +177,7 @@ def run_nlg() -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["retrieval", "preprocessing", "generation", "nlg"])
+    ap.add_argument("what", choices=["retrieval", "preprocessing", "embeddings", "generation", "nlg"])
     ap.add_argument("--only", help="comma-separated question ids")
     ap.add_argument("--configs", help="comma-separated generation config names")
     ap.add_argument("--chunkers")
@@ -154,6 +188,9 @@ if __name__ == "__main__":
                       a.retrievers.split(",") if a.retrievers else RETRIEVERS)
     elif a.what == "nlg":
         run_nlg()
+    elif a.what == "embeddings":
+        run_embeddings(a.chunkers.split(",") if a.chunkers else EMB_CHUNKERS,
+                       a.retrievers.split(",") if a.retrievers else EMB_RETRIEVERS)
     elif a.what == "preprocessing":
         run_preprocessing(a.chunkers.split(",") if a.chunkers else PREPROC_CHUNKERS,
                           a.retrievers.split(",") if a.retrievers else PREPROC_RETRIEVERS)

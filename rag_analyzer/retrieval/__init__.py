@@ -6,6 +6,9 @@
     hybrid  dense + bm25 fused with Reciprocal Rank Fusion
     rerank  hybrid top-N re-scored by a cross-encoder  (slow, precise)
 
+A dense mode can name its encoder after ":" (see encoders.py): "dense:w2v-idf",
+"dense:mbert-cls". Without ":", the encoder is bge-m3.
+
 A lexical mode can name a preprocessing variant after "@" (see preprocess.py):
 "bm25@stem", "tfidf@lemma", "hybrid_rerank@stem". Without "@", BM25 uses the
 original bm25_tokens, which is the same as the "stop" variant.
@@ -50,11 +53,14 @@ class Retriever:
         self.chunker, self.mode = chunker, mode
         self.base, _, variant = mode.partition("@")
         self.variant = variant or None
+        self.base, _, encoder = self.base.partition(":")   # "dense:w2v-idf" -> dense with that encoder
+        self.encoder = encoder or "bge-m3"
         if self.variant and self.variant not in VARIANTS:
             raise ValueError(f"unknown preprocessing variant {self.variant!r}")
         self.chunks = get_chunks(chunker, verbose=False)
         lexical = self.base in ("bm25", "tfidf") or "hybrid" in self.base
-        self._dense = _dense_index(chunker) if "dense" in self.base or "hybrid" in self.base else None
+        uses_dense = "dense" in self.base or "hybrid" in self.base
+        self._dense = _dense_index(chunker, self.encoder) if uses_dense else None
         kind = "tfidf" if self.base == "tfidf" else "bm25"
         self._lex = _lexical_index(chunker, kind, self.variant) if lexical else None
 
@@ -90,8 +96,8 @@ class Retriever:
 
 
 @lru_cache(maxsize=None)
-def _dense_index(chunker: str) -> DenseIndex:
-    return DenseIndex(get_chunks(chunker, verbose=False))
+def _dense_index(chunker: str, encoder: str = "bge-m3") -> DenseIndex:
+    return DenseIndex(get_chunks(chunker, verbose=False), encoder)
 
 
 def chunk_terms(chunker: str, variant: str) -> list[list[str]]:

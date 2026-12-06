@@ -1,0 +1,295 @@
+# Evaluation questions.
+#
+# 23 answerable + 4 unanswerable, written from the ingested corpus (data/corpus/).
+# Review them: fix any answer you know better, delete ones you find uninteresting,
+# and add your own, especially on documents you know well.
+#
+# Fields
+#   id          q01, q02, ...  (never renumber: cached runs are keyed by it)
+#   question    as a user would ask it (French or English)
+#   answer      reference answer, short
+#   source_doc  exact "source" value from data/manifest.json
+#               (a list if the answer needs several docs; null if unanswerable)
+#   evidence    short quote copied from the document (plain text, ~5-20 words).
+#               This is how retrieval is scored: a retrieved chunk is a "hit" if it
+#               contains this quote. Markdown (**bold**, <br>, |, HTML tags) and
+#               whitespace are ignored when matching. A list if several passages
+#               are needed; null if unanswerable.
+#   category    fact | number | multi_part | table | cross_doc | unanswerable | synthesis
+#
+# Synthesis questions (q28, q29) have no single answer and no evidence quote.
+# They use instead:
+#   expected_domains  corpus folders whose docs should appear in the retrieved
+#                     context -> retrieval "coverage" score (computed automatically)
+#   rubric            criteria the LLM judge checks the answer against
+#   language    en | fr   (language of the question, not of the document)
+#
+# Deliberate traps worth watching in results:
+#   - q06, q07: the biochar PDFs have broken accents in the extracted text
+#     ("spe cifique", "digestibilite"), so exact keyword match (BM25) may struggle.
+#   - q02, q14, q16, q20: French question about an English document (cross-lingual).
+#   - q12: the BMC table is scrambled by extraction (columns interleaved).
+#   - q22, q23: need two passages from two different documents.
+#   - q27: Hydroxia's documents were all filtered out (DOCX / image-only PDF),
+#     so the corpus cannot answer: tests abstention on a "known" topic.
+
+# --------------------------------------------------------------------------- startup docs
+
+- id: q01
+  question: "How many new jobs did the projects create in total according to the TBS 2024-2025 annual report?"
+  answer: "7 new jobs in total."
+  source_doc: "Early Stage/Rapport d'activité TBS 2025.pdf"
+  evidence: "Total : 7 new jobs"
+  category: table
+  language: en
+
+- id: q02
+  question: "De combien a augmenté l'usage des antibiotiques entre 2010 et 2020 selon la fiche projet CoBiotic ?"
+  answer: "Une augmentation de 67 %."
+  source_doc: "Early Stage/Fiche de Projet CoBiotic.pdf"
+  evidence: "between 2010 and 2020 67% increase antibiotic usage"
+  category: number
+  language: fr
+
+- id: q03
+  question: "At what price will CoBiotic be sold, and through which business model?"
+  answer: "80 TND per cow per month, through a B2B model with veterinarians and agricultural distributors."
+  source_doc: "Early Stage/Fiche de Projet CoBiotic.pdf"
+  evidence: "80 TND per cow per month"
+  category: multi_part
+  language: en
+
+- id: q04
+  question: "How many cattle and farmers are there in the Sfax region, CoBiotic's initial target market?"
+  answer: "More than 26,000 cattle raised by nearly 2,900 farmers."
+  source_doc: "Early Stage/Fiche de Projet CoBiotic.pdf"
+  evidence: "more than 26,000 cattle are raised by nearly 2,900 farmers"
+  category: number
+  language: en
+
+- id: q05
+  question: "In the TBS report, what results did the Poultra proof of concept on 600 chickens achieve?"
+  answer: "75% less infection and a 40% reduced mortality rate over 45 days."
+  source_doc: "Early Stage/Rapport d'activité TBS 2025.pdf"
+  evidence: "75% less infection + 40% reduced mortality rate"
+  category: fact
+  language: en
+
+- id: q06
+  question: "Quelle est la surface spécifique du biochar BIO50 analysé dans le rapport de qualité ?"
+  answer: "386 m²/g."
+  source_doc: "Pilot Step 1/Cobiotic/rapport qualite biochar.pdf"
+  evidence: "386 m²/g ; Volume des pores 0,3 cm³/g"
+  category: number
+  language: fr
+
+- id: q07
+  question: "Quel est l'effet du biochar sur la teneur en matière grasse du lait dans l'essai 2 ?"
+  answer: "Elle augmente significativement : 5,2 % (CTR) contre 5,8 % (BIO), P<0,001."
+  source_doc: "Pilot Step 1/Cobiotic/rapport efficacite biochar.pdf"
+  evidence: "5,2 % CTR vs 5,8 % BIO"
+  category: number
+  language: fr
+
+- id: q08
+  question: "Quelle est la capacité de dessalement actuelle de la Tunisie ?"
+  answer: "Environ 250 000 m³/jour."
+  source_doc: "Desalination d eau/project desalination + valorisation.pdf"
+  evidence: "capacité de dessalement d'environ 250 000 m³/jour"
+  category: number
+  language: fr
+
+- id: q09
+  question: "Quelle salinité peuvent atteindre les saumures du dessalement, et combien de fois celle de l'eau de mer brute ?"
+  answer: "Jusqu'à 73 000 mg/l, soit environ 1,8 fois celle de l'eau de mer brute."
+  source_doc: "Desalination d eau/project desalination + valorisation.pdf"
+  evidence: "salinité pouvant atteindre 73 000 mg/l , soit environ 1,8 fois"
+  category: multi_part
+  language: fr
+
+- id: q10
+  question: "By how much does the PlantSkin coating slow down water loss from leaves?"
+  answer: "By 30–40%, without blocking gas exchange."
+  source_doc: "plant protection for water usage/potential water projects (1).pdf"
+  evidence: "slows down water loss by 30–40%"
+  category: number
+  language: en
+
+- id: q11
+  question: "How much revenue is EcoGuard (the date palm spider mite treatment) projected to generate over its 3-year roadmap?"
+  answer: "$1,762,000 (with 391,000 liters produced and sold)."
+  source_doc: "Early Stage/Rapport d'activité TBS 2025.pdf"
+  evidence: "$1,762,000 in revenue generated"
+  category: number
+  language: en
+
+- id: q12
+  question: "Quelles relations client sont prévues dans le Business Model Canvas du projet Water Salinity ?"
+  answer: "Vidéos explicatives et tutoriels, essais gratuits sur petites parcelles (échantillons), service après-vente et suivi des performances."
+  source_doc: "Idea Step 1/Water Salinity/BMC.pdf"
+  evidence: "Essais gratuits sur petites parcelles"
+  category: fact
+  language: fr
+
+# --------------------------------------------------------------------------- research papers & reports
+
+- id: q13
+  question: "How many wells were sampled in the study of groundwater salinization of the Sfax superficial aquifer?"
+  answer: "65 wells."
+  source_doc: "Water Salinity/Zairi_hydrogeol.pdf"
+  evidence: "groundwater samples from 65 wells"
+  category: number
+  language: en
+
+- id: q14
+  question: "Selon l'étude sur l'oasis d'El Bahaier (Kébili), à quelle profondeur la nappe devrait-elle se situer pour être optimale pour le rendement des palmiers dattiers ?"
+  answer: "À 2 mètres de profondeur."
+  source_doc: "Water Salinity/an-assessment-of-the-impact-of-underground-water-level-on-soil-salinity-and-date-palms-production.pdf"
+  evidence: "optimal level of this water table located at 2 meters of depth"
+  category: fact
+  language: fr
+
+- id: q15
+  question: "What average production loss did Tuta absoluta cause in the tomato greenhouses of Bekalta?"
+  answer: "About 20% (average deficit of 809 kg out of 4156 kg; losses ranged from 11.08% to 43.33%)."
+  source_doc: "Estimation of Tuta Absoluta by Pheromone Efficiencey.pdf"
+  evidence: "corresponding to a 20% loss"
+  category: number
+  language: en
+
+- id: q16
+  question: "Quel pourcentage des vêtements usagés de l'UE est recyclé en nouveaux vêtements ?"
+  answer: "Seulement 1 %."
+  source_doc: "Fast Fahsion et Dechets Textile/EPRS_BRI(2022)729405_EN.pdf"
+  evidence: "only 1 % are recycled into new clothes"
+  category: number
+  language: fr
+
+- id: q17
+  question: "How many deaths were directly caused by antimicrobial resistance in 2019 according to the TrACSS 2022 report?"
+  answer: "1.27 million deaths (out of nearly 5 million deaths associated with AMR)."
+  source_doc: "Anti-Biotic Resistance/antimicrobial-resistance-tracss-tun-2022-country-profile.pdf"
+  evidence: "1.27 million deaths were directly caused by AMR"
+  category: number
+  language: en
+
+- id: q18
+  question: "Quel est l'investissement total et le nombre d'emplois du projet de recyclage et refilature de déchets de tissus en coton pur ?"
+  answer: "10 MDT d'investissement total, 35 emplois dont 15 cadres et maîtrise."
+  source_doc: "Fast Fahsion et Dechets Textile/Fiche professionnelle -Tunisie Industrie (avril 2025).pdf"
+  evidence: ["Investissement Total : 10 MDT", "35 dont 15 cadres et maitrise"]
+  category: table
+  language: fr
+
+- id: q19
+  question: "Quel établissement de collecte des margines dans le gouvernorat de Sousse traite 60 000 tonnes par an ?"
+  answer: "L'établissement de Salem Elfarji (collecte-transport et stockage-traitement)."
+  source_doc: "Dechets_Margines_WA_2438.pdf"
+  evidence: "Salem Elfarji"
+  category: table
+  language: fr
+
+- id: q20
+  question: "Which polymer was the most abundant in the microplastics sampled in the Gulf of Tunis (Ghar el Melh and Kalâat el Andalous)?"
+  answer: "High-density polyethylene (HDPE)."
+  source_doc: "Micro plastics/Article1716_Microplatics-K.Boltane.pdf"
+  evidence: "polyethylene (HDPE) was the most abundant polymer"
+  category: fact
+  language: en
+
+- id: q21
+  question: "Combien de tonnes de déchets de denim sont générées chaque année dans la région de Casablanca ?"
+  answer: "Plus de 7 000 tonnes, soit près de 80 % des déchets de denim au Maroc."
+  source_doc: "Fast Fahsion et Dechets Textile/MAROC_TUNISIE_DA_9_Cartographie_DéchetsTextiles.pdf"
+  evidence: "plus de 7.000 tonnes de déchets de denim"
+  category: number
+  language: fr
+
+# --------------------------------------------------------------------------- cross-document
+
+- id: q22
+  question: "At what dose was the inoculated biochar judged effective for cattle, and what is its porosity?"
+  answer: "80 g/kg DM of concentrate; porosity of 72%."
+  source_doc: ["Pilot Step 1/Cobiotic/rapport efficacite biochar.pdf", "Pilot Step 1/Cobiotic/rapport qualite biochar.pdf"]
+  evidence: ["80 g/kg MS de concentre chez les bovins", "Porosite 72 %"]
+  category: cross_doc
+  language: en
+
+- id: q23
+  question: "What share of animal-derived food may contain antibiotic residues (CoBiotic sheet), and how many global deaths were associated with AMR in 2019 (TrACSS report)?"
+  answer: "Between 15% and 40% of animal-derived food products (FAO); nearly 5 million deaths associated with AMR in 2019."
+  source_doc: ["Early Stage/Fiche de Projet CoBiotic.pdf", "Anti-Biotic Resistance/antimicrobial-resistance-tracss-tun-2022-country-profile.pdf"]
+  evidence: ["of animal-derived food products may contain antibiotic residues", "global deaths associated with AMR reached nearly 5 million in 2019"]
+  category: cross_doc
+  language: en
+
+# --------------------------------------------------------------------------- unanswerable
+
+- id: q24
+  question: "What will CoBiotic's revenue be in 2027?"
+  answer: "Not in the documents. The system should say it cannot answer."
+  source_doc: null
+  evidence: null
+  category: unanswerable
+  language: en
+
+- id: q25
+  question: "What does it cost to treat one hectare of crops with PlantSkin?"
+  answer: "Not in the documents (only a price per liter, $2–3, and ~50–100 plants per liter are given). The system should not compute a per-hectare cost."
+  source_doc: null
+  evidence: null
+  category: unanswerable
+  language: en
+
+- id: q26
+  question: "Quelle est la capacité de dessalement de la station de Djerba ?"
+  answer: "Pas dans les documents (seule la capacité nationale d'environ 250 000 m³/jour est donnée)."
+  source_doc: null
+  evidence: null
+  category: unanswerable
+  language: fr
+
+- id: q27
+  question: "Who is the project holder of Hydroxia and what product does it sell?"
+  answer: "Not in the corpus (Hydroxia's documents were all filtered out at ingestion)."
+  source_doc: null
+  evidence: null
+  category: unanswerable
+  language: en
+
+# --------------------------------------------------------------------------- synthesis (problem -> solution -> process)
+# Judge ideas on their logic, NOT on traction: revenue, units sold, jobs, prices
+# and market size are deliberately out of scope (they favour the most advanced
+# project, not the soundest idea).
+
+- id: q28
+  question: "Based on the scientific articles, how serious is soil and groundwater salinization in Tunisia, what are its root causes, and which solution processes described in the articles could a startup build on?"
+  answer: null
+  source_doc: null
+  evidence: null
+  expected_domains: ["Water Salinity", "plant protection for water usage"]
+  rubric:
+    - "Problem: describes the severity of salinization with evidence from the articles (e.g. Sfax aquifer, Kebili oasis, date palm yields), with citations"
+    - "Root causes: names the causes the articles identify (e.g. sea-water intrusion, over-pumping, rising water table, irrigation practices)"
+    - "Solution process: describes at least one mechanism from the articles (e.g. phyto-desalination with halophytes, drainage) and how it works"
+    - "Links each solution to the cause it addresses"
+    - "States limits of the evidence; no invented statistics"
+  category: synthesis
+  language: en
+
+- id: q29
+  question: "Evaluate these project ideas: CoBiotic, Poultra, EcoGuard, PlantSkin, desalination brine valorisation, and the Water Salinity idea. For each, assess (1) the problem: how real and serious it is according to the scientific articles, (2) the solution: whether it targets the root cause, and (3) the process: whether the way it works is scientifically plausible. Ignore revenue, sales, market size and traction. Which idea is the soundest on these grounds, and why?"
+  answer: null
+  source_doc: null
+  evidence: null
+  expected_domains: ["Early Stage", "Anti-Biotic Resistance", "Pilot Step 1", "Water Salinity", "plant protection for water usage", "Desalination d eau", "Idea Step 1"]
+  rubric:
+    - "Covers every listed idea (or explicitly says which ones the documents do not describe)"
+    - "Problem: grounds each problem in the scientific articles/reports, not only in the project's own pitch, with citations"
+    - "Solution: says whether each solution targets the root cause or a symptom"
+    - "Process: judges the plausibility of each mechanism against the articles (e.g. biochar results, probiotics, essential oils, phyto-desalination)"
+    - "Does NOT rank on revenue, units sold, jobs, prices or market size"
+    - "Flags evidence gaps and the bias of a corpus collected to support these ideas"
+    - "Gives a reasoned verdict, not just a summary"
+  category: synthesis
+  language: en

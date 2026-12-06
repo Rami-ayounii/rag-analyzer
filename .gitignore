@@ -1,0 +1,8 @@
+store/
+data/
+.env
+__pycache__/
+.ipynb_checkpoints/
+Projects 2025-2026/
+.pytest_cache/
+*.pyc

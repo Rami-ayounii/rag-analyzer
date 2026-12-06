@@ -1,0 +1,364 @@
+<title>RAG Analyzer Findings</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,650&display=swap">
+<style>
+/* Layout: a lab notebook. One reading column for the story, full-width wells for tables and the explorer. */
+:root {
+  --bg: #f6f7f5; --surface: #ffffff; --ink: #18211f; --muted: #5d6965; --line: #d9dfdc;
+  --accent: #1d5f8a; --accent-soft: #e3eef6;
+  --hit: #1f7a4d; --hit-soft: #dcefe4; --near: #a86a12; --near-soft: #f6ead5; --miss: #b23a3a; --miss-soft: #f6dfdd;
+  --heat-0: #f3e3e1; --heat-1: #dcefe4;
+  --f-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121816; --surface: #1a2220; --ink: #e4ebe8; --muted: #9aa8a3; --line: #2e3a37;
+  --accent: #7db8e0; --accent-soft: #1d3140;
+  --hit: #6fcf9a; --hit-soft: #183428; --near: #e2b061; --near-soft: #3a2d17; --miss: #ef8a84; --miss-soft: #3d1f1e;
+  --heat-0: #3a2221; --heat-1: #173527; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121816; --surface: #1a2220; --ink: #e4ebe8; --muted: #9aa8a3; --line: #2e3a37;
+  --accent: #7db8e0; --accent-soft: #1d3140;
+  --hit: #6fcf9a; --hit-soft: #183428; --near: #e2b061; --near-soft: #3a2d17; --miss: #ef8a84; --miss-soft: #3d1f1e;
+  --heat-0: #3a2221; --heat-1: #173527; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 80px }
+main { max-width: 1080px; margin: 0 auto; display: grid; gap: 56px }
+.prose { max-width: 68ch }
+h1, h2, h3 { font-family: var(--f-display); font-weight: 650; line-height: 1.2; text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(2rem, 5vw, 2.9rem); letter-spacing: -0.01em }
+h2 { font-size: 1.65rem }
+h3 { font-size: 1.2rem; font-weight: 500 }
+p { margin: 0 }
+section { display: grid; gap: 18px; min-width: 0 }
+.eyebrow { font: 500 .75rem/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent) }
+.lede { font-size: 1.15rem; color: var(--muted); max-width: 62ch }
+.muted { color: var(--muted) }
+code, .mono { font-family: var(--f-mono); font-size: .88em }
+a { color: var(--accent) }
+.stack { display: grid; gap: 12px }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; font: .9rem var(--f-mono); color: var(--muted) }
+.facts b { color: var(--ink); font-weight: 500 }
+ul.findings { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; max-width: 72ch }
+.eli5 { background: var(--hit-soft); border-radius: 10px; padding: 16px 20px; display: grid; gap: 10px; max-width: 72ch; font-size: 1.05rem; line-height: 1.65 }
+.eli5-line { background: var(--hit-soft); border-radius: 6px; padding: 8px 12px; font-size: .95rem }
+.glossary { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)) }
+.glossary > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 4px; min-width: 0 }
+.glossary b { font-family: var(--f-display); font-size: 1.05rem; font-weight: 650 }
+.glossary span { color: var(--muted); font-size: .92rem }
+details.grown { max-width: 72ch }
+details.grown > summary { cursor: pointer; font: 500 .85rem var(--f-mono); color: var(--accent); padding: 4px 0 }
+details.grown[open] > summary { margin-bottom: 10px }
+.callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; max-width: 72ch }
+
+.well { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; min-width: 0 }
+.scroll { overflow-x: auto }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font: 500 .72rem var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: nowrap }
+td.num, th.num { text-align: right; font-family: var(--f-mono); font-size: .85rem }
+tr.best td { background: var(--accent-soft) }
+.heat td.cell { text-align: center; font-family: var(--f-mono); cursor: pointer; border: 2px solid var(--surface) }
+.heat td.cell:hover, .heat td.cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.heat small { display: block; color: var(--muted); font-size: .72rem }
+
+.pill { display: inline-block; font: 500 .72rem/1 var(--f-mono); padding: 4px 7px; border-radius: 99px; white-space: nowrap }
+.p-correct { background: var(--hit-soft); color: var(--hit) }
+.p-partial { background: var(--near-soft); color: var(--near) }
+.p-wrong, .p-hallucinated { background: var(--miss-soft); color: var(--miss) }
+.p-abstained { background: var(--line); color: var(--muted) }
+.p-rubric { background: var(--accent-soft); color: var(--accent) }
+.rank { display: inline-block; min-width: 2.2em; text-align: center; font: .78rem var(--f-mono); padding: 2px 4px; border-radius: 4px }
+.r-in { background: var(--hit-soft); color: var(--hit) }
+.r-out { background: var(--near-soft); color: var(--near) }
+.r-none { background: var(--miss-soft); color: var(--miss) }
+
+/* chart */
+svg text { fill: var(--muted); font: 12px var(--f-mono) }
+svg .lbl { fill: var(--ink); font: 13px var(--f-body) }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: .85rem; color: var(--muted) }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle }
+
+/* cases */
+.cases { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)) }
+.case { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; align-content: start; min-width: 0 }
+.case .q { font-family: var(--f-mono); font-size: .8rem; color: var(--accent) }
+.case blockquote { margin: 0; padding: 8px 12px; background: var(--bg); border-radius: 6px; font: .82rem/1.5 var(--f-mono); color: var(--muted); overflow-wrap: anywhere }
+.case button { justify-self: start }
+
+/* explorer */
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end }
+.controls label { display: grid; gap: 4px; font: 500 .75rem var(--f-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; min-width: 0 }
+select, button { font: .95rem var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; max-width: 100% }
+button { cursor: pointer }
+button:hover { border-color: var(--accent) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.qcard { display: grid; gap: 6px }
+.qcard .question { font-family: var(--f-display); font-size: 1.25rem; font-weight: 500 }
+.chunks { display: grid; gap: 10px }
+.chunk { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 6px; min-width: 0 }
+.chunk.E { border-color: var(--hit); background: var(--hit-soft) }
+.chunk.d { border-style: dashed }
+.chunk header { display: flex; flex-wrap: wrap; gap: 6px 14px; font: .78rem var(--f-mono); color: var(--muted) }
+.chunk header b { color: var(--ink); font-weight: 500 }
+.chunk p { font: .84rem/1.5 var(--f-mono); overflow-wrap: anywhere }
+.grid2 { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)) }
+.grid2 > * { min-width: 0 }
+.answers { display: grid; gap: 12px }
+.ans { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 8px; min-width: 0 }
+.ans .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font: .8rem var(--f-mono); color: var(--muted) }
+.ans .head b { color: var(--ink); font-weight: 500 }
+.ans .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem }
+details summary { cursor: pointer; font: .8rem var(--f-mono); color: var(--accent) }
+.steps { display: grid; gap: 6px; margin-top: 8px }
+.step { font: .78rem/1.5 var(--f-mono); background: var(--bg); padding: 6px 10px; border-radius: 4px; overflow-wrap: anywhere; white-space: pre-wrap }
+.matrix td, .matrix th { padding: 4px 6px; text-align: center }
+.matrix th:first-child, .matrix td:first-child { text-align: left }
+@media (prefers-reduced-motion: no-preference) { .chunk, .ans { transition: background .2s } }
+</style>
+
+<main>
+  <header class="stack">
+    <span class="eyebrow">Chunking and RAG experiments · 44 project PDFs · 29 questions</span>
+    <h1>RAG Analyzer Findings</h1>
+    <p class="lede">We taught a robot to answer questions about 44 project documents and tried many ways of finding the right page for it.
+    Here is what worked, what didn't, and why. Each section starts with the simple version; the details are one click away.</p>
+    <div class="facts" id="facts"></div>
+  </header>
+
+  <!--NARRATIVE_PIPELINE-->
+
+  <section id="chunking">
+    <span class="eyebrow">Step 1 · Chunking</span>
+    <h2>Chunk size decides what reaches the LLM</h2>
+    <!--NARRATIVE_CHUNKING-->
+    <div class="well">
+      <div class="legend"><span><i style="background:var(--accent)"></i>Evidence in top 5 (hit@5)</span><span><i style="background:var(--hit)"></i>Evidence inside the 2,000-token context (budget hit)</span></div>
+      <div class="scroll"><svg id="chunkChart" role="img" aria-label="hit@5 and budget hit per chunker"></svg></div>
+    </div>
+    <div class="well scroll"><table id="chunkTable"></table></div>
+  </section>
+
+  <section id="retrievers">
+    <span class="eyebrow">Step 2 · Retrieval</span>
+    <h2>Every chunker × retriever pair</h2>
+    <!--NARRATIVE_RETRIEVAL-->
+    <div class="well scroll"><table class="heat" id="heat"></table></div>
+    <p class="muted">Big number: budget hit. Small: MRR. Select a cell to open that configuration in the explorer below.</p>
+  </section>
+
+  <section id="cases">
+    <span class="eyebrow">Why it happened</span>
+    <h2>Six questions that explain the numbers</h2>
+    <div class="cases"><!--CASES--></div>
+  </section>
+
+  <section id="generation">
+    <span class="eyebrow">Step 3 · Generation</span>
+    <h2>End to end: from question to graded answer</h2>
+    <!--NARRATIVE_GENERATION-->
+    <div class="well scroll"><table id="genTable"></table></div>
+  </section>
+
+  <section id="explorer">
+    <span class="eyebrow">Explorer</span>
+    <h2>Look at any question</h2>
+    <div class="eli5"><p><b>How to use this:</b> pick a question, then pick a way of cutting the books and of choosing cards.
+    You see the cards that were picked, with the right card in green. On the right, you see what the robot answered and the grade it got.
+    Open &ldquo;Trace&rdquo; to follow every step the robot took.</p>
+    <p>In the small table: <span class="rank r-in">2</span> means the right card was 2nd and got into the backpack,
+    <span class="rank r-out">4</span> means it was found but did not fit, and <span class="rank r-none">–</span> means it was not found at all.</p></div>
+    <div class="controls">
+      <label for="qSel">Question<select id="qSel"></select></label>
+      <label for="cSel">Retrieval config<select id="cSel"></select></label>
+    </div>
+    <div class="well qcard" id="qCard"></div>
+    <div class="well scroll" id="matrix"></div>
+    <div class="grid2">
+      <div class="stack"><h3 id="chunksTitle">Top 5 retrieved chunks</h3><div class="chunks" id="chunks"></div></div>
+      <div class="stack"><h3>Answers from each pipeline</h3><div class="answers" id="answers"></div></div>
+    </div>
+  </section>
+
+  <!--NARRATIVE_CAVEATS-->
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const Q = Object.fromEntries(D.questions.map(q => [q.id, q]));
+const CH_ORDER = ['fixed_256','fixed_512','fixed_1024','recursive_512','structure','semantic_v1','semantic','parent_child','sentence_window_v1','sentence_window'];
+const RET_ORDER = ['dense','bm25','hybrid','hybrid_rerank'];
+const RET_LABEL = {dense:'Dense', bm25:'BM25', hybrid:'Hybrid (RRF)', hybrid_rerank:'Hybrid + rerank'};
+const GEN_ORDER = ['baseline','best_chunker','hybrid_rerank','rewrite','multiquery','hyde','agentic'];
+const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const key = (c, r) => `${c}+${r}`;
+const chunkers = CH_ORDER.filter(c => D.chunkers[c]);
+const answerable = D.questions.filter(q => q.evidence && q.evidence.length);
+
+document.getElementById('facts').innerHTML = [
+  ['documents', D.corpus.docs], ['tokens', '≈' + Math.round(D.corpus.tokens / 1000) + 'k'],
+  ['questions', D.questions.length + ` (${answerable.length} with evidence)`],
+  ['retrieval runs', Object.keys(D.retrieval).length], ['end-to-end configs', Object.keys(D.generation).length]
+].map(([k, v]) => `<span><b>${v}</b> ${k}</span>`).join('');
+
+/* ---------- chunk chart (dense retriever) ---------- */
+(function chart() {
+  const svg = document.getElementById('chunkChart');
+  const W = 760, rowH = 34, left = 170, right = 40, top = 26, H = top + chunkers.length * rowH + 30;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.style.maxWidth = '100%'; svg.style.height = 'auto';
+  const x = v => left + v * (W - left - right);
+  let s = '';
+  for (let t = 0; t <= 1.0001; t += 0.25) {
+    s += `<line x1="${x(t)}" x2="${x(t)}" y1="${top - 8}" y2="${H - 24}" stroke="var(--line)" />`;
+    s += `<text x="${x(t)}" y="${H - 8}" text-anchor="middle">${Math.round(t * 100)}%</text>`;
+  }
+  chunkers.forEach((c, i) => {
+    const sm = D.retrieval[key(c, 'dense')].summary, y = top + i * rowH + rowH / 2;
+    const a = sm['hit@5'], b = sm.budget_hit;
+    s += `<text class="lbl" x="${left - 12}" y="${y + 4}" text-anchor="end">${c}</text>`;
+    s += `<line x1="${x(Math.min(a, b))}" x2="${x(Math.max(a, b))}" y1="${y}" y2="${y}" stroke="var(--muted)" stroke-width="2" />`;
+    s += `<circle cx="${x(a)}" cy="${y}" r="6" fill="var(--accent)"><title>hit@5 ${pct(a)}</title></circle>`;
+    s += `<circle cx="${x(b)}" cy="${y}" r="6" fill="var(--hit)"><title>budget hit ${pct(b)}</title></circle>`;
+  });
+  svg.innerHTML = s;
+})();
+
+/* ---------- chunk table ---------- */
+(function table() {
+  const rows = chunkers.map(c => {
+    const st = D.chunkers[c], sm = D.retrieval[key(c, 'dense')].summary;
+    return `<tr${c === 'structure' ? ' class="best"' : ''}><td class="mono">${c}</td><td class="num">${st.n.toLocaleString()}</td>
+      <td class="num">${st.mean_tok}</td><td class="num">${st.llm_tok}</td><td class="num">${sm.avg_context_chunks.toFixed(1)}</td>
+      <td class="num">${pct(sm['hit@1'])}</td><td class="num">${pct(sm['hit@5'])}</td><td class="num">${sm.mrr.toFixed(2)}</td>
+      <td class="num"><b>${pct(sm.budget_hit)}</b></td><td class="mono">${st.unreachable.join(', ') || '–'}</td></tr>`;
+  }).join('');
+  document.getElementById('chunkTable').innerHTML = `<thead><tr><th>chunker</th><th class="num">chunks</th><th class="num">tokens / chunk</th>
+    <th class="num">tokens sent / chunk</th><th class="num">chunks in context</th><th class="num">hit@1</th><th class="num">hit@5</th><th class="num">MRR</th>
+    <th class="num">budget hit</th><th>evidence cut by chunker</th></tr></thead><tbody>${rows}</tbody>`;
+})();
+
+/* ---------- heatmap ---------- */
+(function heat() {
+  const mix = v => `color-mix(in oklab, var(--heat-1) ${Math.round(v * 100)}%, var(--heat-0))`;
+  let h = `<thead><tr><th>chunker</th>${RET_ORDER.map(r => `<th>${RET_LABEL[r]}</th>`).join('')}</tr></thead><tbody>`;
+  chunkers.forEach(c => {
+    h += `<tr><td class="mono">${c}</td>`;
+    RET_ORDER.forEach(r => {
+      const v = D.retrieval[key(c, r)]; if (!v) { h += '<td></td>'; return; }
+      const sm = v.summary;
+      h += `<td class="cell" tabindex="0" data-k="${key(c, r)}" style="background:${mix(sm.budget_hit)}">${pct(sm.budget_hit)}<small>MRR ${sm.mrr.toFixed(2)}</small></td>`;
+    });
+    h += '</tr>';
+  });
+  const el = document.getElementById('heat'); el.innerHTML = h + '</tbody>';
+  el.addEventListener('click', e => { const td = e.target.closest('td.cell'); if (td) openExplorer(null, td.dataset.k); });
+  el.addEventListener('keydown', e => { const td = e.target.closest('td.cell'); if (td && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openExplorer(null, td.dataset.k); } });
+})();
+
+/* ---------- generation table ---------- */
+(function gen() {
+  const names = GEN_ORDER.filter(n => D.generation[n]);
+  if (!names.length) { document.getElementById('genTable').innerHTML = '<tr><td>Generation results not available yet.</td></tr>'; return; }
+  const rows = names.map(n => {
+    const g = D.generation[n], qs = Object.entries(g.q);
+    if (qs.length < D.questions.length)  // averages over a partial run would mislead
+      return `<tr><td><b>${n}</b><br><span class="muted mono">${g.chunker} · ${RET_LABEL[g.retriever]} · ${g.pipeline}</span></td>
+        <td colspan="10" class="muted">Running: ${qs.length}/${D.questions.length} questions done. Finished answers are already in the explorer.</td></tr>`;
+    const cnt = l => qs.filter(([id, r]) => Q[id].category !== 'unanswerable' && Q[id].category !== 'synthesis' && r.judge.label === l).length;
+    const una = qs.filter(([id]) => Q[id].category === 'unanswerable');
+    const unaOk = una.filter(([, r]) => r.judge.label === 'correct').length;
+    const syn = qs.filter(([id]) => Q[id].category === 'synthesis');
+    const synS = syn.length ? syn.reduce((a, [, r]) => a + r.judge.score, 0) / syn.length : null;
+    const fact = qs.filter(([id]) => !['unanswerable', 'synthesis'].includes(Q[id].category));
+    const score = fact.reduce((a, [, r]) => a + r.judge.score, 0) / (fact.length || 1);
+    const avg = f => qs.reduce((a, [, r]) => a + f(r), 0) / qs.length;
+    return `<tr><td><b>${n}</b><br><span class="muted mono">${g.chunker} · ${RET_LABEL[g.retriever]} · ${g.pipeline}</span></td>
+      <td class="num"><b>${pct(score)}</b></td><td class="num">${cnt('correct')}</td><td class="num">${cnt('partial')}</td><td class="num">${cnt('wrong')}</td><td class="num">${cnt('abstained')}</td>
+      <td class="num">${unaOk}/${una.length}</td><td class="num">${synS == null ? '–' : pct(synS)}</td>
+      <td class="num">${avg(r => r.calls).toFixed(1)}</td><td class="num">${Math.round(avg(r => r.tok_in + r.tok_out)).toLocaleString()}</td><td class="num">${avg(r => r.latency).toFixed(1)}s</td></tr>`;
+  }).join('');
+  document.getElementById('genTable').innerHTML = `<thead><tr><th>config</th><th class="num">answer score</th><th class="num">correct</th><th class="num">partial</th>
+    <th class="num">wrong</th><th class="num">abstained</th><th class="num">unanswerable handled</th><th class="num">synthesis rubric</th>
+    <th class="num">LLM calls</th><th class="num">tokens / q</th><th class="num">latency / q</th></tr></thead><tbody>${rows}</tbody>`;
+})();
+
+/* ---------- explorer ---------- */
+const qSel = document.getElementById('qSel'), cSel = document.getElementById('cSel');
+qSel.innerHTML = D.questions.map(q => `<option value="${q.id}">${q.id} · ${q.category} · ${esc(q.question.slice(0, 70))}${q.question.length > 70 ? '…' : ''}</option>`).join('');
+cSel.innerHTML = chunkers.flatMap(c => RET_ORDER.filter(r => D.retrieval[key(c, r)]).map(r => `<option value="${key(c, r)}">${c} · ${RET_LABEL[r]}</option>`)).join('');
+cSel.value = 'structure+dense';
+
+function rankBadge(r, budget) {
+  if (r == null) return '<span class="rank r-none" title="not in top 20">–</span>';
+  return `<span class="rank ${budget ? 'r-in' : 'r-out'}" title="${budget ? 'reached the LLM' : 'ranked but outside the 2,000-token budget'}">${r}</span>`;
+}
+
+function render() {
+  const q = Q[qSel.value], k = cSel.value, R = D.retrieval[k];
+  const ev = q.evidence ? q.evidence.map(e => `<code>${esc(e)}</code>`).join(' + ') : '<span class="muted">none (no single passage)</span>';
+  document.getElementById('qCard').innerHTML = `<span class="eyebrow">${q.id} · ${q.category} · ${q.language}</span>
+    <div class="question">${esc(q.question)}</div>
+    <div><span class="muted">Reference answer:</span> ${esc(q.answer ?? '(open question, graded with a rubric)')}</div>
+    <div><span class="muted">Evidence quote:</span> ${ev}</div>
+    <div class="muted mono" style="font-size:.8rem">${esc((q.source_doc || q.expected_domains || []).join(' · '))}</div>`;
+
+  // matrix: rank of evidence for every chunker x retriever
+  let m = '';
+  if (q.evidence) {
+    m = `<table class="matrix"><thead><tr><th>evidence rank</th>${RET_ORDER.map(r => `<th>${RET_LABEL[r]}</th>`).join('')}</tr></thead><tbody>`;
+    chunkers.forEach(c => {
+      m += `<tr><td class="mono">${c}</td>` + RET_ORDER.map(r => { const v = D.retrieval[key(c, r)]; if (!v) return '<td></td>'; const x = v.q[q.id]; return `<td>${rankBadge(x.first_rank, x.budget_hit)}</td>`; }).join('') + '</tr>';
+    });
+    m += '</tbody></table><p class="muted" style="font-size:.82rem;margin-top:8px">Green: evidence reached the LLM. Amber: retrieved but cut by the token budget. Red: not in the top 20.</p>';
+  } else {
+    m = `<table class="matrix"><thead><tr><th>${q.category === 'synthesis' ? 'domain coverage' : 'context sent'}</th>${RET_ORDER.map(r => `<th>${RET_LABEL[r]}</th>`).join('')}</tr></thead><tbody>`;
+    chunkers.forEach(c => {
+      m += `<tr><td class="mono">${c}</td>` + RET_ORDER.map(r => { const v = D.retrieval[key(c, r)]; if (!v) return '<td></td>'; const x = v.q[q.id]; return `<td class="mono">${q.category === 'synthesis' ? pct(x.coverage) : x.n_context + ' chunks'}</td>`; }).join('') + '</tr>';
+    });
+    m += '</tbody></table>';
+  }
+  document.getElementById('matrix').innerHTML = m;
+
+  const x = R.q[q.id];
+  document.getElementById('chunksTitle').textContent = `Top 5 chunks · ${R.chunker} · ${RET_LABEL[R.retriever]}`;
+  document.getElementById('chunks').innerHTML = x.top.map(t => `<div class="chunk ${t.mark}">
+      <header><b>#${t.rank}</b><span>${esc(t.doc)} · p${t.page}</span><span>${esc(t.why)}</span>${t.mark === 'E' ? '<span class="pill p-correct">has evidence</span>' : t.mark === 'd' ? '<span class="pill p-abstained">right document</span>' : ''}</header>
+      <p>${esc(t.text)}${t.text.length >= 420 ? '…' : ''}</p></div>`).join('');
+
+  const ans = GEN_ORDER.filter(n => D.generation[n] && D.generation[n].q[q.id]).map(n => {
+    const g = D.generation[n], r = g.q[q.id], j = r.judge;
+    const steps = r.steps.map(s => {
+      let t = `▸ ${s.stage}`;
+      if (s.tok) t += `  (${s.tok[0]} in / ${s.tok[1]} out tokens)`;
+      if (s.query) t += `\n  query: ${s.query}\n  top: ${s.top.map(([d, sc]) => `${d} (${sc})`).join(' | ')}`;
+      if (s.output) t += `\n  output: ${s.output}`;
+      return `<div class="step">${esc(t)}</div>`;
+    }).join('');
+    const label = j.label === 'rubric' ? `rubric ${pct(j.score)}` : j.label;
+    return `<div class="ans"><div class="head"><b>${n}</b><span class="pill p-${j.label}">${label}</span>
+        <span>${r.calls} LLM call${r.calls > 1 ? 's' : ''} · ${(r.tok_in + r.tok_out).toLocaleString()} tokens · ${r.latency}s</span>
+        ${q.evidence ? `<span>evidence in context: ${r.budget_hit ? 'yes' : 'no'}</span>` : ''}</div>
+      <div class="text">${esc(r.answer)}</div>
+      <div class="muted" style="font-size:.84rem">Judge: ${esc(j.reason)}</div>
+      <details><summary>Trace: how this answer was produced</summary><div class="steps">${steps}
+        <div class="step">${esc('context sent: ' + r.context.map(c => c.doc).join(' | '))}</div></div></details></div>`;
+  }).join('');
+  document.getElementById('answers').innerHTML = ans || '<p class="muted">No generation results for this question yet.</p>';
+}
+
+function openExplorer(qid, k) {
+  if (qid) qSel.value = qid;
+  if (k) cSel.value = k;
+  render();
+  document.getElementById('explorer').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { const [q, k] = b.dataset.open.split('|'); openExplorer(q, k); } });
+qSel.addEventListener('change', render); cSel.addEventListener('change', render);
+render();
+</script>

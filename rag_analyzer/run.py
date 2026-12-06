@@ -1,0 +1,130 @@
+"""Experiment runner.
+
+    python -m rag_analyzer.run retrieval              # every chunker x retriever, no LLM needed
+    python -m rag_analyzer.run generation             # selected end-to-end configs (needs API key)
+    python -m rag_analyzer.run generation --only q01,q05
+
+Results go to store/results/*.json; report.py turns them into the results page.
+"""
+
+import argparse
+import json
+import time
+
+from .corpus import STORE, load_questions
+from .evaluate import score_retrieval, summarize
+from .retrieval import Retriever
+
+RESULTS = STORE / "results"
+
+CHUNKERS = ["fixed_256", "fixed_512", "fixed_1024", "recursive_512", "structure",
+            "semantic", "parent_child", "sentence_window"]
+RETRIEVERS = ["dense", "bm25", "hybrid", "hybrid_rerank"]
+
+
+def _result_row(r):
+    c = r.chunk
+    return {"rank": r.rank, "chunk_id": c.chunk_id, "doc_id": c.doc_id, "page": c.page,
+            "score": round(r.score, 4), "why": r.why, "tokens": c.n_tokens,
+            "text": c.text[:600], "llm_text_tokens": len(c.llm_text) // 4}
+
+
+def run_retrieval(chunkers=CHUNKERS, retrievers=RETRIEVERS) -> dict:
+    qs = load_questions()
+    path = RESULTS / "retrieval.json"
+    out = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}  # merge with earlier runs
+    for ch in chunkers:
+        for mode in retrievers:
+            t = time.time()
+            ret = Retriever(ch, mode)
+            per_q = []
+            for q in qs:
+                t_q = time.time()
+                res = ret.search(q["question"], k=20)
+                m = score_retrieval(q, res)
+                m.update(id=q["id"], category=q["category"], latency=round(time.time() - t_q, 3),
+                         top=[_result_row(r) for r in res[:10]])
+                per_q.append(m)
+            s = summarize(per_q)
+            s.update(n_chunks=len(ret.chunks), seconds=round(time.time() - t, 1))
+            out[ret.name] = {"chunker": ch, "retriever": mode, "summary": s, "questions": per_q}
+            print(f"{ret.name:32s} hit@5={s['hit@5']:.2f} mrr={s['mrr']:.2f} "
+                  f"budget={s['budget_hit']:.2f} cov={s.get('synthesis_coverage', 0):.2f}  ({s['seconds']}s)",
+                  flush=True)
+            RESULTS.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    return out
+
+
+# End-to-end configurations: change one thing at a time from the baseline.
+GENERATION_CONFIGS = [
+    # (name, chunker, retriever, pipeline)
+    ("baseline", "fixed_512", "dense", "naive"),
+    ("best_chunker", None, "dense", "naive"),          # None = filled from retrieval results
+    ("hybrid_rerank", None, "hybrid_rerank", "naive"),
+    ("rewrite", None, "hybrid_rerank", "rewrite"),
+    ("multiquery", None, "hybrid_rerank", "multiquery"),
+    ("hyde", None, "hybrid_rerank", "hyde"),
+    ("agentic", None, "hybrid_rerank", "agentic"),
+]
+
+
+def best_chunker() -> str:
+    data = json.loads((RESULTS / "retrieval.json").read_text(encoding="utf-8"))
+    dense = {v["chunker"]: v["summary"] for v in data.values() if v["retriever"] == "dense"}
+    return max(dense, key=lambda c: (dense[c]["budget_hit"], dense[c]["mrr"]))
+
+
+def run_generation(only: list[str] | None = None, configs: list[str] | None = None) -> dict:
+    from .judge import judge
+    from .pipelines import PIPELINES
+
+    qs = [q for q in load_questions() if not only or q["id"] in only]
+    best = best_chunker()
+    path = RESULTS / "generation.json"
+    out = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for name, ch, mode, pipe in GENERATION_CONFIGS:
+        if configs and name not in configs:
+            continue
+        ch = ch or best
+        ret = Retriever(ch, mode)
+        rows = {r["id"]: r for r in out.get(name, {}).get("questions", [])}
+        for q in qs:
+            tr = PIPELINES[pipe](q["question"], ret)
+            ctx = tr.pop("context_results")
+            ctx_scored = [type(c)(c.chunk, c.score, i, c.why) for i, c in enumerate(ctx, 1)]
+            m = score_retrieval(q, ctx_scored, budget=10 ** 6)  # context already packed
+            j = judge(q, tr["answer"])
+            rows[q["id"]] = {"id": q["id"], "category": q["category"], **tr, "retrieval": m, "judge": j,
+                             "context_docs": sorted({c.chunk.doc_id for c in ctx})}
+            print(f"{name:14s} {q['id']} {j['label']:12s} calls={tr['llm_calls']} tok={tr['tokens_in']}", flush=True)
+            out[name] = {"chunker": ch, "retriever": mode, "pipeline": pipe,
+                         "questions": [rows[k] for k in sorted(rows)]}
+            RESULTS.mkdir(parents=True, exist_ok=True)  # save after every question: resumable
+            path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    return out
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("what", choices=["retrieval", "generation"])
+    ap.add_argument("--only", help="comma-separated question ids")
+    ap.add_argument("--configs", help="comma-separated generation config names")
+    ap.add_argument("--chunkers")
+    ap.add_argument("--retrievers")
+    a = ap.parse_args()
+    if a.what == "retrieval":
+        run_retrieval(a.chunkers.split(",") if a.chunkers else CHUNKERS,
+                      a.retrievers.split(",") if a.retrievers else RETRIEVERS)
+    else:
+        from .llm import DailyLimit
+        try:
+            run_generation(a.only.split(",") if a.only else None, a.configs.split(",") if a.configs else None)
+        except DailyLimit as e:
+            print(f"\nSTOPPED: {e}")
+    # Results are already on disk. Skip interpreter teardown, which can hang on
+    # Windows while CUDA / tokenizer threads shut down.
+    import os
+    import sys
+    sys.stdout.flush()
+    os._exit(0)

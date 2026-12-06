@@ -204,7 +204,10 @@ La démonstration montre le système sur des questions du jeu de test :
 
 1. **Une question en français sur un document anglais (q14).** Les passages retrouvés par BM25, par la recherche dense et par l'hybride + rerank sont affichés côte à côte (`python -m rag_analyzer.compare q14`).
    BM25 classe la preuve 4e et la recherche dense 5e ; l'hybride + rerank la remonte en 1re position.
-2. **La réponse générée avec ses citations** [1][2], et la trace du pipeline : passages, scores, tokens et temps de chaque étape.
+2. **Une question posée en direct** (`python -m rag_analyzer.ask "…"`). Le pipeline affiche :
+   - la requête réécrite par le LLM ;
+   - les passages envoyés au LLM, avec leur source, leur page et leur parcours de scores (ex. `dense#2 bm25#2 -> rerank=0.94`) ;
+   - la réponse citée [1][2].
 3. **Une question sans réponse dans le corpus :** le système répond « I cannot answer from the documents » au lieu d'inventer.
 4. **La page de résultats** (tableaux et graphiques des expériences), générée depuis les fichiers de résultats.
 

@@ -25,6 +25,7 @@ from ..corpus import docs_by_id, load_questions
 from ..pipelines import PIPELINES
 from ..retrieval import Retriever
 from ..text import normalize_for_match
+from . import display
 
 STATIC = Path(__file__).parent / "static"
 COMPARE_MODES = [("bm25", "BM25"), ("dense", "Dense (bge-m3)"), ("hybrid_rerank", "Hybride + rerank")]
@@ -50,13 +51,17 @@ def _evidence(qid: str | None) -> list[str]:
     return [normalize_for_match(e) for e in (q or {}).get("evidence") or []]
 
 
-def _passage(r, evidence: list[str], limit: int = 1200) -> dict:
+def _passage(r, evidence: list[str], terms: set[str], width: int) -> dict:
+    """One passage as the page shows it: cleaned text, the useful window, readable labels."""
     doc = docs_by_id()[r.chunk.doc_id]
-    text = r.chunk.llm_text
-    norm = normalize_for_match(text)
-    return {"rank": r.rank, "source": doc.source, "page": r.chunk.page, "why": r.why,
-            "score": round(float(r.score), 4), "text": text[:limit], "truncated": len(text) > limit,
-            "evidence": bool(evidence) and any(e in norm for e in evidence)}
+    raw = r.chunk.llm_text
+    is_evidence = bool(evidence) and any(e in normalize_for_match(raw) for e in evidence)
+    text = display.clean(raw)
+    proof = display.find_evidence(text, evidence) if is_evidence else None
+    title, folder = display.short_title(doc.source)
+    return {"rank": r.rank, "source": doc.source, "title": title, "folder": folder, "page": r.chunk.page,
+            "why": r.why, "badges": display.badges(r.why), "score": round(float(r.score), 4),
+            "evidence": is_evidence, **display.snippet(text, proof, terms, width)}
 
 
 # ------------------------------------------------------------------ API
@@ -113,11 +118,12 @@ def warmup():
 def compare(body: CompareIn):
     _check(body.chunker, CHUNKERS, "Découpage")
     evidence = _evidence(body.qid)
+    terms = display.query_terms(body.question)
     columns = []
     with _gpu_lock:
         for mode, label in COMPARE_MODES:
             results = _retriever(body.chunker, mode).search(body.question, k=20)
-            passages = [_passage(r, evidence, limit=500) for r in results]
+            passages = [_passage(r, evidence, terms, width=320) for r in results]
             ev_rank = next((p["rank"] for p in passages if p["evidence"]), None)
             columns.append({"mode": mode, "label": label, "evidence_rank": ev_rank,
                             "passages": passages[:body.k]})
@@ -148,8 +154,10 @@ def ask(body: AskIn):
             steps.append({"kind": "llm", "stage": s["stage"], "text": s["output"].strip(),
                           "seconds": s["latency"], "tokens_in": s["tokens_in"], "tokens_out": s["tokens_out"]})
     answer = tr["answer"].strip()
+    # Highlight the words of the question and of its rewrites (which add the other language).
+    terms = display.query_terms(body.question, *(s["text"] for s in steps if s["kind"] == "search"))
     return {"answer": answer, "abstained": "cannot answer" in answer.lower(),
-            "steps": steps, "passages": [_passage(r, evidence) for r in tr["context_results"]],
+            "steps": steps, "passages": [_passage(r, evidence, terms, width=460) for r in tr["context_results"]],
             "llm_calls": tr["llm_calls"], "tokens_in": tr["tokens_in"], "tokens_out": tr["tokens_out"],
             "has_evidence": bool(evidence),
             "reference": (_questions().get(body.qid or "") or {}).get("answer")}

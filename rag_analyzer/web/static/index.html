@@ -48,6 +48,8 @@
       <p><strong>Comparer la recherche</strong> montre où BM25, la recherche dense et l'hybride + rerank
         classent les passages, sans appeler le LLM. <strong>Répondre</strong> lance tout le pipeline et
         affiche la réponse avec ses sources.</p>
+      <p class="legend"><mark class="proof">En orange</mark> : la phrase qui contient la réponse attendue.
+        <mark class="term">En bleu</mark> : les mots de la question retrouvés dans le passage.</p>
     </div>
   </section>
 </main>
@@ -57,8 +59,10 @@
     <header>
       <span class="num"></span>
       <span class="src"></span>
+      <span class="page"></span>
       <span class="badge" hidden>Preuve</span>
     </header>
+    <p class="folder"></p>
     <p class="trail"></p>
     <p class="text"></p>
     <button type="button" class="more" hidden>Afficher tout le passage</button>

@@ -84,13 +84,27 @@ h2 { font-family: var(--head); font-size: 1.45rem; margin: 0 0 0.75rem; }
 .passage.is-evidence { background: var(--evidence-soft); border-color: var(--evidence); }
 .passage header { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
 .passage .num { font-family: var(--head); font-weight: 700; font-size: 1.15rem; }
-.passage .src { font-size: 0.85rem; color: var(--slate); overflow-wrap: anywhere; }
+.passage .src { font-size: 0.95rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.passage .page { font-size: 0.85rem; color: var(--slate); white-space: nowrap; }
+.passage .folder { margin: 0; font-size: 0.78rem; color: var(--slate); }
+.passage .folder:empty { display: none; }
 .badge { margin-left: auto; font-size: 0.8rem; font-weight: 700; color: var(--ink); background: var(--evidence);
   padding: 0.05rem 0.55rem; border-radius: 999px; }
-.trail { margin: 0.25rem 0; font-family: var(--mono); font-size: 0.8rem; color: var(--teal); }
-.passage .text { margin: 0.3rem 0 0; font-size: 0.95rem; white-space: pre-wrap; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
-.passage.open .text { display: block; }
+
+/* scores as chips: "Dense 1er", "BM25 3e", "Reranker 0,97" */
+.trail { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0 0.2rem; }
+.chip { display: inline-flex; gap: 0.35rem; align-items: baseline; font-size: 0.78rem; padding: 0.08rem 0.55rem;
+  border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--slate); }
+.chip b { display: inline; font-family: var(--body); font-size: inherit; color: var(--ink); }
+.chip-score { border-color: var(--teal); }
+.chip-score b { color: var(--teal); }
+
+.passage .text { margin: 0.35rem 0 0; font-size: 0.98rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.passage .cut { color: var(--slate); }
+mark { color: inherit; border-radius: 3px; padding: 0 0.12em; }
+mark.proof { background: var(--evidence); font-weight: 600; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+mark.term { background: #CDEBF0; }
+.legend { margin: -0.3rem 0 0.9rem; font-size: 0.85rem; color: var(--slate); }
 .more { margin-top: 0.35rem; padding: 0; border: 0; background: none; color: var(--teal); font-size: 0.85rem;
   text-decoration: underline; }
 .passage.flash { animation: flash 1.2s ease-out; }
@@ -111,6 +125,8 @@ h2 { font-family: var(--head); font-size: 1.45rem; margin: 0 0 0.75rem; }
 .answer { font-size: 1.45rem; line-height: 1.45; padding: 1.1rem 1.3rem; border-left: 6px solid var(--teal);
   background: var(--panel); border-radius: 0 6px 6px 0; }
 .answer.abstained { border-left-color: var(--slate); }
+.abstain-tag { display: inline-block; margin-right: 0.6rem; padding: 0.05rem 0.6rem; border-radius: 999px;
+  background: var(--slate); color: var(--paper); font-size: 0.75em; font-weight: 700; vertical-align: 0.12em; }
 .answer-note { margin: 0.5rem 0 0; font-size: 0.9rem; color: var(--slate); }
 .cite { font: inherit; font-size: 0.8em; font-weight: 700; color: var(--paper); background: var(--teal);
   border: 0; border-radius: 4px; padding: 0 0.4rem; margin: 0 0.1rem; vertical-align: 0.1em; }

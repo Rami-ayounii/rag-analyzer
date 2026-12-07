@@ -113,22 +113,54 @@ function showError(msg) {
 }
 
 // ---------------------------------------------------------------- passages
+// Segments come from the server: [{t, hl}] where hl is null, "proof" (the evidence
+// quote) or "term" (a word of the question). Highlights are <mark> elements; the
+// text itself is always inserted with textContent.
+function fillSegments(target, segs, cutBefore, cutAfter) {
+  target.replaceChildren();
+  if (cutBefore) target.append(el("span", "cut", "… "));
+  for (const s of segs) target.append(s.hl ? el("mark", s.hl, s.t) : document.createTextNode(s.t));
+  if (cutAfter) target.append(el("span", "cut", " …"));
+}
+
+function legend(withProof) {
+  const p = el("p", "legend");
+  if (withProof) p.append(el("mark", "proof", "En orange"), document.createTextNode(" : la phrase qui contient la réponse attendue. "));
+  p.append(el("mark", "term", "En bleu"), document.createTextNode(" : les mots de la question retrouvés dans le passage."));
+  return p;
+}
+
 function passageNode(p, label) {
   const node = $("tpl-passage").content.firstElementChild.cloneNode(true);
   node.querySelector(".num").textContent = label;
-  node.querySelector(".src").textContent = `${p.source} · p. ${p.page}`;
-  node.querySelector(".trail").textContent = p.why;
-  node.querySelector(".text").textContent = p.text + (p.truncated ? " […]" : "");
+  const src = node.querySelector(".src");
+  src.textContent = p.title;
+  src.title = p.source; // full path on hover
+  node.querySelector(".page").textContent = `p. ${p.page}`;
+  node.querySelector(".folder").textContent = p.folder;
+  const trail = node.querySelector(".trail");
+  trail.title = p.why;
+  for (const b of p.badges) {
+    const chip = el("span", `chip chip-${b.kind}`);
+    chip.append(el("span", "chip-label", b.label), el("b", "", b.value));
+    trail.append(chip);
+  }
+  const text = node.querySelector(".text");
+  fillSegments(text, p.snippet, p.cut_before, p.cut_after);
   if (p.evidence) {
     node.classList.add("is-evidence");
     node.querySelector(".badge").hidden = false;
   }
-  const more = node.querySelector(".more");
-  more.hidden = false;
-  more.addEventListener("click", () => {
-    const open = node.classList.toggle("open");
-    more.textContent = open ? "Réduire" : "Afficher tout le passage";
-  });
+  if (p.cut_before || p.cut_after) {
+    const more = node.querySelector(".more");
+    more.hidden = false;
+    more.addEventListener("click", () => {
+      const open = node.classList.toggle("open");
+      if (open) fillSegments(text, p.full, false, false);
+      else fillSegments(text, p.snippet, p.cut_before, p.cut_after);
+      more.textContent = open ? "Réduire" : "Afficher tout le passage";
+    });
+  }
   return node;
 }
 
@@ -141,6 +173,7 @@ async function runCompare() {
     const data = await api("/api/compare", { ...q, chunker: "recursive_512", k: 5 });
     const wrap = el("div");
     wrap.append(el("h2", "", "Où chaque méthode classe les passages (découpage récursif 512)"));
+    wrap.append(legend(data.has_evidence));
     const grid = el("div", "compare");
     for (const col of data.columns) {
       const c = el("section", "column");
@@ -217,9 +250,16 @@ async function runAsk() {
     const left = el("section");
     left.append(el("h2", "", "Réponse"));
     const ans = el("div", `answer${data.abstained ? " abstained" : ""}`);
-    renderAnswer(ans, data.answer, data.passages.length);
+    if (data.abstained) {
+      // The prompt asks for one fixed English sentence (the experiments detect it), so the
+      // page says it in French and shows the model's exact words underneath.
+      ans.append(el("span", "abstain-tag", "Abstention"),
+                 document.createTextNode("Les documents ne contiennent pas cette information : le système ne répond pas."));
+    } else {
+      renderAnswer(ans, data.answer, data.passages.length);
+    }
     left.append(ans);
-    if (data.abstained) left.append(el("p", "answer-note", "Le système s'abstient : les passages trouvés ne contiennent pas la réponse."));
+    if (data.abstained) left.append(el("p", "answer-note", `Réponse exacte du modèle : « ${data.answer} »`));
     if (data.reference) {
       const ref = el("p", "answer-note");
       ref.append(el("strong", "", "Référence : "), document.createTextNode(data.reference));
@@ -239,6 +279,7 @@ async function runAsk() {
 
     const right = el("section");
     right.append(el("h2", "", `Passages envoyés au LLM (${data.passages.length})`));
+    right.append(legend(data.has_evidence));
     data.passages.forEach((p, i) => {
       const node = passageNode(p, `[${i + 1}]`);
       node.id = `passage-${i + 1}`;
